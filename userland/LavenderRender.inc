@@ -2932,8 +2932,22 @@ runDraw(struct op * op)
 		    drawNumber, after.nonblack, after.alpha, after.signature);
 	}
 	gPixels += (uint64_t)bandH * d->scissor[2];
+	if (gTimeOn && access("/var/tmp/lavdraws", F_OK) == 0) {
+		char tb[160];
+		size_t o = 0;
+
+		for (int i = 0; i < 16 && o < sizeof(tb) - 24; i++) {
+			if (r->tex[i].valid) {
+				o += (size_t)snprintf(tb + o, sizeof(tb) - o, " t%d=%ux%u", i, r->tex[i].width, r->tex[i].height);
+			}
+		}
+		tb[o] = 0;
+		lavlog("draw list: tgt %p scissor %u,%u %ux%u viewport %.0f,%.0f %.0fx%.0f verts %u nrt %u blend %u mask %x%s",
+		    (void *)t, d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3], r->viewport[0], r->viewport[1], r->viewport[2], r->viewport[3],
+		    d->count, r->nrt, r->blend.enable, r->blend.writemask, tb);
+	}
 	if (gTimeOn) {
-		const char * fnm = [STATE(rp->ffn, struct fnstate)->name UTF8String];
+		const char * fnm =[STATE(rp->ffn, struct fnstate)->name UTF8String];
 		unsigned si = 0;
 
 		if (fnm == NULL) {
