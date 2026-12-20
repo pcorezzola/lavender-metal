@@ -2236,6 +2236,7 @@ static uint64_t gTSpec, gTCopy, gTBuild, gTSubmit, gNSub, gPixels;
 static struct { char name[48]; unsigned n; uint64_t px; } gFnStat[NFNSTAT];
 static unsigned gFnStatN;
 static int gTimeOn;
+static struct op * gNextOp;                     /* the op after the one running (NULL for the last): lets a clear see what is drawn next */
 
 static void cbSyncSurfaces(struct cbstate * st);
 static BOOL runClear(struct op * op);
@@ -2288,6 +2289,7 @@ cbCommit(id self, __unused SEL _cmd)
 		tPrev = to;
 		tLast = (unsigned)st->ops[i].kind;
 		gCommitStage = (int)(i * 100) + (int)st->ops[i].kind;
+		gNextOp = i + 1 < st->nops ? &st->ops[i + 1] : NULL;
 		if (st->ops[i].kind != OP_DRAW && !lavFlush()) {
 			ok = NO;
 			break;

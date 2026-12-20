@@ -2726,6 +2726,32 @@ runDraw(struct op * op)
 	if (strncmp([STATE(rp->ffn, struct fnstate)->name UTF8String], "attachment_clear_frag", 21) == 0) {
 		uint64_t tc0 = clock_gettime_nsec_np(CLOCK_MONOTONIC), tc1, tc2;
 
+		/* The clear is dead work when the next op is an opaque all-channels quad over the same target that covers the cleared rectangle (the
+		 * background fill CoreAnimation draws right after): skip it. Only for a clear that writes target 0 alone. /var/tmp/lavnoskip turns it off. */
+		if (gNextOp != NULL && gNextOp->kind == OP_DRAW && gNextOp->draw != NULL && access("/var/tmp/lavnoskip", F_OK) != 0) {
+			struct draw * nd = gNextOp->draw;
+			struct rpipe * nrp = STATE(nd->pipeline, struct rpipe);
+			BOOL only0 = YES;
+
+			for (int i = 1; i < 8; i++) {
+				if (d->xtarget[i] != nil && rp->blend[i].writemask != 0) {
+					only0 = NO;
+				}
+			}
+			if (only0 && nd->target == d->target && nd->count == 6 && !nrp->blend[0].enable && nrp->blend[0].writemask == 0xf &&
+			    rp->blend[0].writemask == 0xf && nd->scissor[0] <= d->scissor[0] && nd->scissor[1] <= d->scissor[1] &&
+			    nd->scissor[0] + nd->scissor[2] >= d->scissor[0] + d->scissor[2] && nd->scissor[1] + nd->scissor[3] >= d->scissor[1] + d->scissor[3] &&
+			    strncmp([STATE(nrp->ffn, struct fnstate)->name UTF8String], "attachment_clear_frag", 21) != 0) {
+				static unsigned skipped;
+
+				if (gTimeOn && (skipped++ & 63) == 0) {
+					lavlog("draw: attachment clear skipped, the next draw overwrites it (%u so far)", skipped);
+				}
+				free(r);
+				return YES;
+			}
+		}
+
 		if (!lavFlush()) {
 			free(r);
 			return NO;
