@@ -2724,11 +2724,15 @@ runDraw(struct op * op)
 	/* CoreAnimation clears an attachment with a draw of attachment_clear_frag (it returns zero for every target). On the 1080x2340
 	 * targets that draw hung the SoC, so it is done here as a fill with zero of the scissor rectangle of each target written */
 	if (strncmp([STATE(rp->ffn, struct fnstate)->name UTF8String], "attachment_clear_frag", 21) == 0) {
+		uint64_t tc0 = clock_gettime_nsec_np(CLOCK_MONOTONIC), tc1, tc2;
+
 		if (!lavFlush()) {
 			free(r);
 			return NO;
 		}
 		uint32_t sx = d->scissor[0], sy = d->scissor[1], sw = d->scissor[2], sh = d->scissor[3];
+
+		tc1 = clock_gettime_nsec_np(CLOCK_MONOTONIC);
 
 		for (int i = 0; i < 8; i++) {
 			struct texstate * tt = i == 0 ? t : (d->xtarget[i] != nil ? STATE(d->xtarget[i], struct texstate) : NULL);
@@ -2747,7 +2751,9 @@ runDraw(struct op * op)
 				texCpuDoneRows(tt, sy, sy + sh < tt->height ? sy + sh : tt->height);
 			}
 		}
-		lavlog("draw: attachment clear done on the CPU (%u x %u at %u,%u)", sw, sh, sx, sy);
+		tc2 = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+		lavlog("draw: attachment clear done on the CPU (%u x %u at %u,%u); flush %llu us, clear+cache %llu us", sw, sh, sx, sy,
+		    (unsigned long long)((tc1 - tc0) / 1000u), (unsigned long long)((tc2 - tc1) / 1000u));
 		free(r);
 		return YES;
 	}
