@@ -2724,24 +2724,8 @@ runDraw(struct op * op)
 	/* CoreAnimation clears an attachment with a draw of attachment_clear_frag (it returns zero for every target). On the 1080x2340
 	 * targets that draw hung the SoC, so it is done here as a fill with zero of the scissor rectangle of each target written */
 	if (strncmp([STATE(rp->ffn, struct fnstate)->name UTF8String], "attachment_clear_frag", 21) == 0) {
-		uint64_t tc0 = clock_gettime_nsec_np(CLOCK_MONOTONIC), tc1, tc2;
-
 		/* The clear is dead work when the next op is an opaque all-channels quad over the same target that covers the cleared rectangle (the
 		 * background fill CoreAnimation draws right after): skip it. Only for a clear that writes target 0 alone. /var/tmp/lavnoskip turns it off. */
-		if (gTimeOn && gNextOp == NULL) {
-			static unsigned lastN;
-
-			if (lastN++ < 10) {
-				lavlog("clear check: the clear is the last op of the command buffer");
-			}
-		}
-		if (gTimeOn && gNextOp != NULL && gNextOp->kind != OP_DRAW) {
-			static unsigned nodrawN;
-
-			if (nodrawN++ < 10) {
-				lavlog("clear check: the next op is kind %d, not a draw", (int)gNextOp->kind);
-			}
-		}
 		if (gNextOp != NULL && gNextOp->kind == OP_DRAW && gNextOp->draw != NULL && access("/var/tmp/lavnoskip", F_OK) != 0) {
 			struct draw * nd = gNextOp->draw;
 			struct rpipe * nrp = STATE(nd->pipeline, struct rpipe);
@@ -2752,23 +2736,10 @@ runDraw(struct op * op)
 					only0 = NO;
 				}
 			}
-			static unsigned dbgN;
-
-			if (gTimeOn && dbgN++ < 30) {
-				lavlog("clear check: only0 %d same-target %d next verts %u blend %u mask %x clear mask %x; next scissor %u,%u %ux%u clear scissor %u,%u %ux%u next fn %s",
-				    only0, nd->target == d->target, nd->count, nrp->blend[0].enable, nrp->blend[0].writemask, rp->blend[0].writemask,
-				    nd->scissor[0], nd->scissor[1], nd->scissor[2], nd->scissor[3], d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3],
-				    [STATE(nrp->ffn, struct fnstate)->name UTF8String]);
-			}
 			if (only0 && nd->target == d->target && nd->count == 6 && !nrp->blend[0].enable && nrp->blend[0].writemask == 0xf &&
 			    rp->blend[0].writemask == 0xf && nd->scissor[0] <= d->scissor[0] && nd->scissor[1] <= d->scissor[1] &&
 			    nd->scissor[0] + nd->scissor[2] >= d->scissor[0] + d->scissor[2] && nd->scissor[1] + nd->scissor[3] >= d->scissor[1] + d->scissor[3] &&
 			    strncmp([STATE(nrp->ffn, struct fnstate)->name UTF8String], "attachment_clear_frag", 21) != 0) {
-				static unsigned skipped;
-
-				if (gTimeOn && (skipped++ & 63) == 0) {
-					lavlog("draw: attachment clear skipped, the next draw overwrites it (%u so far)", skipped);
-				}
 				free(r);
 				return YES;
 			}
@@ -2780,33 +2751,24 @@ runDraw(struct op * op)
 		}
 		uint32_t sx = d->scissor[0], sy = d->scissor[1], sw = d->scissor[2], sh = d->scissor[3];
 
-		tc1 = clock_gettime_nsec_np(CLOCK_MONOTONIC);
-
 		for (int i = 0; i < 8; i++) {
 			struct texstate * tt = i == 0 ? t : (d->xtarget[i] != nil ? STATE(d->xtarget[i], struct texstate) : NULL);
 
 			if (tt == NULL || rp->blend[i].writemask == 0 || !pfIsDraw(tt->format)) {
 				continue;
 			}
-			uint32_t cy1 = sy + sh < tt->height ? sy + sh : tt->height, cx1 = sx + sw < tt->width ? sx + sw : tt->width;
+			for (uint32_t y = sy; y < sy + sh && y < tt->height; y++) {
+				uint32_t x1 = sx + sw < tt->width ? sx + sw : tt->width;
 
-			if (sy < cy1 && sx < cx1) {
-				/* the zeroing and the cache flush of the rows go in 4 slices on the global queue: a full-screen clear took 4-8 ms on one core */
-				size_t cn = cy1 - sy, cslices = cn >= 64 ? 4 : 1;
-
-				dispatch_apply(cslices, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^(size_t k) {
-					uint32_t ya = sy + (uint32_t)(cn * k / cslices), yb = sy + (uint32_t)(cn * (k + 1) / cslices);
-
-					for (uint32_t y = ya; y < yb; y++) {
-						memset((uint8_t *)tt->b.cpu + (size_t)y * tt->pitch + (size_t)sx * 4, 0, (size_t)(cx1 - sx) * 4);
-					}
-					texCpuDoneRows(tt, ya, yb);
-				});
+				if (sx < x1) {
+					memset((uint8_t *)tt->b.cpu + (size_t)y * tt->pitch + (size_t)sx * 4, 0, (size_t)(x1 - sx) * 4);
+				}
+			}
+			if (sy < tt->height) {
+				texCpuDoneRows(tt, sy, sy + sh < tt->height ? sy + sh : tt->height);
 			}
 		}
-		tc2 = clock_gettime_nsec_np(CLOCK_MONOTONIC);
-		lavlog("draw: attachment clear done on the CPU (%u x %u at %u,%u); flush %llu us, clear+cache %llu us", sw, sh, sx, sy,
-		    (unsigned long long)((tc1 - tc0) / 1000u), (unsigned long long)((tc2 - tc1) / 1000u));
+		lavlog("draw: attachment clear done on the CPU (%u x %u at %u,%u)", sw, sh, sx, sy);
 		free(r);
 		return YES;
 	}
@@ -2991,21 +2953,6 @@ runDraw(struct op * op)
 		    drawNumber, after.nonblack, after.alpha, after.signature);
 	}
 	gPixels += (uint64_t)bandH * d->scissor[2];
-	if (gTimeOn && access("/var/tmp/lavdraws", F_OK) == 0) {
-		char tb[160];
-		size_t o = 0;
-
-		for (int i = 0; i < 16 && o < sizeof(tb) - 24; i++) {
-			if (r->tex[i].valid) {
-				o += (size_t)snprintf(tb + o, sizeof(tb) - o, " t%d=%ux%u", i, r->tex[i].width, r->tex[i].height);
-			}
-		}
-		tb[o] = 0;
-		lavlog("draw list: %llu us (submit %llu us, pend %zu words) tgt %p scissor %u,%u %ux%u viewport %.0f,%.0f %.0fx%.0f verts %u nrt %u blend %u mask %x%s",
-		    (unsigned long long)((clock_gettime_nsec_np(CLOCK_MONOTONIC) - tEntry) / 1000u), (unsigned long long)((clock_gettime_nsec_np(CLOCK_MONOTONIC) - tp0) / 1000u), gPendN,
-		    (void *)t, d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3], r->viewport[0], r->viewport[1], r->viewport[2], r->viewport[3],
-		    d->count, r->nrt, r->blend.enable, r->blend.writemask, tb);
-	}
 	if (gTimeOn) {
 		const char * fnm =[STATE(rp->ffn, struct fnstate)->name UTF8String];
 		unsigned si = 0;
