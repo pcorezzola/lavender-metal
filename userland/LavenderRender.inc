@@ -2932,6 +2932,27 @@ runDraw(struct op * op)
 		    drawNumber, after.nonblack, after.alpha, after.signature);
 	}
 	gPixels += (uint64_t)bandH * d->scissor[2];
+	if (gTimeOn) {
+		const char * fnm = [STATE(rp->ffn, struct fnstate)->name UTF8String];
+		unsigned si = 0;
+
+		if (fnm == NULL) {
+			fnm = "?";
+		}
+		while (si < gFnStatN && strncmp(gFnStat[si].name, fnm, sizeof(gFnStat[si].name) - 1) != 0) {
+			si++;
+		}
+		if (si == gFnStatN && gFnStatN < NFNSTAT) {
+			strlcpy(gFnStat[si].name, fnm, sizeof(gFnStat[si].name));
+			gFnStat[si].n = 0;
+			gFnStat[si].px = 0;
+			gFnStatN++;
+		}
+		if (si < gFnStatN) {
+			gFnStat[si].n++;
+			gFnStat[si].px += (uint64_t)bandH * d->scissor[2];
+		}
+	}
 	if (access("/var/tmp/lavprof", F_OK) == 0) {
 		uint64_t ns = clock_gettime_nsec_np(CLOCK_MONOTONIC) - tp0, px = (uint64_t)bandH * d->scissor[2];
 

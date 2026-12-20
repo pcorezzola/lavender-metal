@@ -2231,6 +2231,11 @@ typedef void (^LavHandler)(id);
 
 /* where the time of draws goes (ns, reset at each commit, printed with 'commit time'); filled by runDraw */
 static uint64_t gTSpec, gTCopy, gTBuild, gTSubmit, gNSub, gPixels;
+/* draws of the commit grouped by shader function (only with /var/tmp/lavtime): where the pixels go */
+#define NFNSTAT 14
+static struct { char name[48]; unsigned n; uint64_t px; } gFnStat[NFNSTAT];
+static unsigned gFnStatN;
+static int gTimeOn;
 
 static void cbSyncSurfaces(struct cbstate * st);
 static BOOL runClear(struct op * op);
@@ -2257,6 +2262,8 @@ cbCommit(id self, __unused SEL _cmd)
 	gCommitGen++;
 	gNoBatch = access("/var/tmp/lavnobatch", F_OK) == 0;
 	gTSpec = gTCopy = gTBuild = gTSubmit = gNSub = gPixels = 0;
+	gFnStatN = 0;
+	gTimeOn = access("/var/tmp/lavtime", F_OK) == 0;
 	BOOL prof = access("/var/tmp/lavprof", F_OK) == 0;
 	if (prof) {
 		lavlog("commit: %zu ops, %lu drawables, %lu scheduled, %lu completed handlers", st->nops, (unsigned long)[st->drawables count],
@@ -2340,6 +2347,9 @@ cbCommit(id self, __unused SEL _cmd)
 		lavlog("draw phases (ms): specialise %llu, texture copy-in %llu, build stream %llu, submit+wait %llu in %llu submits, %llu kpixels",
 		    (unsigned long long)(gTSpec / 1000000u), (unsigned long long)(gTCopy / 1000000u), (unsigned long long)(gTBuild / 1000000u),
 		    (unsigned long long)(gTSubmit / 1000000u), (unsigned long long)gNSub, (unsigned long long)(gPixels / 1000u));
+		for (unsigned fi = 0; fi < gFnStatN; fi++) {
+			lavlog("draw stat: %s x%u %llu kpix", gFnStat[fi].name, gFnStat[fi].n, (unsigned long long)(gFnStat[fi].px / 1000u));
+		}
 		lavlog("commit time: total %llu ms; by op kind (ms) 0:%llu 1:%llu 2:%llu 3:%llu 4:%llu 5:%llu 6:%llu 7+:%llu; sync %llu ms; slowest op kind %u %llu ms",
 		    (unsigned long long)((clock_gettime_nsec_np(CLOCK_MONOTONIC) - tStart) / 1000000u), (unsigned long long)(tKind[0] / 1000000u),
 		    (unsigned long long)(tKind[1] / 1000000u), (unsigned long long)(tKind[2] / 1000000u), (unsigned long long)(tKind[3] / 1000000u),
