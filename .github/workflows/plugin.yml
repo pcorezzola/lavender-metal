@@ -47,6 +47,8 @@ jobs:
       - name: Build the plug-in
         run: |
           cd userland
+          # Xcode 16.4's clang rejects a constexpr in hk/include/hakios-metal/a6xx.hpp that 16.2 (the old Mac) accepted
+          sed -i '' 's/-std=c++17 -O2 -w/-std=c++17 -O2 -w -Wno-invalid-constexpr/' ../tools/mesa-ios/flags.sh
           chmod +x build-lavmetal.sh hk/build-ios.sh
           bash build-lavmetal.sh
           ls -l out/LavenderMetal.bundle/LavenderMetal
