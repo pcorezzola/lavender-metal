@@ -14,7 +14,7 @@ on:
 
 env:
   HAKIOS_REPO: https://github.com/oosexgang/hakios-xnu-kernel
-  HAKIOS_SHA: 63fc2b4633bac3af8e57dadab9f5a8d4cb940438
+  HAKIOS_SHA: 62e09f850f1f713192228cb9031da256033ede93
   B: /tmp/mi
 
 jobs:
@@ -28,7 +28,7 @@ jobs:
         run: |
           git clone --filter=blob:none --no-checkout "$HAKIOS_REPO" /tmp/hakios
           git -C /tmp/hakios checkout -q "$HAKIOS_SHA"
-          cp -R /tmp/hakios/tools/mesa /tmp/mesa-patches
+          cp -R /tmp/hakios/components/metal/plugin/tools/mesa /tmp/mesa-patches
           (cd /tmp/mesa-patches && patch -s -p1 < "$GITHUB_WORKSPACE/tools/mesa-ios/air-texture-array-slot.patch")
 
       - name: Cache Mesa build
