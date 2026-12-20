@@ -206,6 +206,95 @@ surfacePixelSample(const uint8_t *base, size_t pitch, size_t width, size_t heigh
 	return sample;
 }
 
+/* lavexp bit 64: write back only the rows that differ from what this surface already holds. The texture is write-back memory
+ * (lavexp 32), so comparing it with a shadow copy costs a few ms, while writing a row to the IOSurface (slow memory) costs far more.
+ * A shadow is trusted only after one whole-surface copy and only while nobody else writes the surface. */
+struct surfShadow {
+	uint32_t id, sp, rows;
+	uint8_t * mem;
+	BOOL valid;
+};
+static struct surfShadow gShadow[8];
+static unsigned gShadowNext;
+
+static struct surfShadow *
+surfShadowFor(struct texstate * t, size_t sp, size_t rows)
+{
+	uint32_t id = IOSurfaceGetID(t->surface);
+
+	for (unsigned i = 0; i < 8; i++) {
+		if (gShadow[i].mem != NULL && gShadow[i].id == id) {
+			if (gShadow[i].sp == sp && gShadow[i].rows == rows) {
+				return &gShadow[i];
+			}
+			free(gShadow[i].mem);
+			memset(&gShadow[i], 0, sizeof(gShadow[i]));
+			break;
+		}
+	}
+	struct surfShadow * s = &gShadow[gShadowNext++ & 7];
+
+	free(s->mem);
+	memset(s, 0, sizeof(*s));
+	s->mem = malloc(sp * rows);
+	if (s->mem == NULL) {
+		return NULL;
+	}
+	s->id = id;
+	s->sp = (uint32_t)sp;
+	s->rows = (uint32_t)rows;
+	return s;
+}
+
+/* rows ya..yb of the texture into the surface; returns the rows really written, or -1 when the diff path does not apply */
+static long
+surfaceDiffCopy(struct texstate * t, uint8_t * base, size_t sp, size_t row, size_t rows, size_t ya, size_t yb)
+{
+	struct surfShadow * s;
+	__block long changed = 0;
+	uint8_t * cpu = (uint8_t *)t->b.cpu;
+	size_t pitch = t->pitch, n = yb - ya;
+	BOOL whole = ya == 0 && yb == rows;
+
+	if (!(lav5_exp() & 64) || !t->b.cached || t->bpp != 4 || rows < 1024 || n == 0) {
+		return -1;
+	}
+	s = surfShadowFor(t, sp, rows);
+	if (s == NULL) {
+		return -1;
+	}
+	if (!s->valid) {
+		if (!whole) {
+			return -1;
+		}
+		/* first whole copy: write everything, remember it */
+		for (size_t y = 0; y < rows; y++) {
+			memcpy(base + y * sp, cpu + y * pitch, row);
+			memcpy(s->mem + y * sp, cpu + y * pitch, row);
+		}
+		s->valid = YES;
+		texCpuDoneRows(t, 0, rows);
+		return (long)rows;
+	}
+	uint8_t * sh = s->mem;
+
+	dispatch_apply(4, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t k) {
+		size_t y0 = ya + n * k / 4, y1 = ya + n * (k + 1) / 4;
+		long c = 0;
+
+		for (size_t y = y0; y < y1; y++) {
+			if (memcmp(sh + y * sp, cpu + y * pitch, row) != 0) {
+				memcpy(base + y * sp, cpu + y * pitch, row);
+				memcpy(sh + y * sp, cpu + y * pitch, row);
+				c++;
+			}
+		}
+		__sync_fetch_and_add(&changed, c);
+	});
+	texCpuDoneRows(t, ya, yb);
+	return changed;
+}
+
 /* IOSurface <-> the texture's own memory (the GPU cannot reach an IOSurface's scattered pages): rows copied at the edges */
 static void
 surfaceCopyRows(struct texstate * t, BOOL toSurface, size_t ya, size_t yb, BOOL profile)
@@ -263,7 +352,17 @@ surfaceCopyRows(struct texstate * t, BOOL toSurface, size_t ya, size_t yb, BOOL 
 		size_t pitch = t->pitch;
 
 		uint64_t copyStart = profile ? clock_gettime_nsec_np(CLOCK_MONOTONIC) : 0;
+		long diffRows = toSurface ? surfaceDiffCopy(t, base, sp, row, rows, ya, yb) : -1;
 
+		if (diffRows >= 0) {
+			static unsigned diffLogs;
+
+			if (diffLogs < 400 && access("/var/tmp/lavdiff", F_OK) == 0) {
+				diffLogs++;
+				lavlog("surface diff: %ld of %zu rows written", diffRows, yb - ya);
+			}
+			nsl = 0;
+		}
 		dispatch_apply(nsl, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t k) {
 			size_t y0 = ya + n * k / nsl, y1 = ya + n * (k + 1) / nsl;
 
