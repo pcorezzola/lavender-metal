@@ -2728,6 +2728,13 @@ runDraw(struct op * op)
 
 		/* The clear is dead work when the next op is an opaque all-channels quad over the same target that covers the cleared rectangle (the
 		 * background fill CoreAnimation draws right after): skip it. Only for a clear that writes target 0 alone. /var/tmp/lavnoskip turns it off. */
+		if (gTimeOn && gNextOp != NULL && gNextOp->kind != OP_DRAW) {
+			static unsigned nodrawN;
+
+			if (nodrawN++ < 10) {
+				lavlog("clear check: the next op is kind %d, not a draw", (int)gNextOp->kind);
+			}
+		}
 		if (gNextOp != NULL && gNextOp->kind == OP_DRAW && gNextOp->draw != NULL && access("/var/tmp/lavnoskip", F_OK) != 0) {
 			struct draw * nd = gNextOp->draw;
 			struct rpipe * nrp = STATE(nd->pipeline, struct rpipe);
@@ -2737,6 +2744,14 @@ runDraw(struct op * op)
 				if (d->xtarget[i] != nil && rp->blend[i].writemask != 0) {
 					only0 = NO;
 				}
+			}
+			static unsigned dbgN;
+
+			if (gTimeOn && dbgN++ < 30) {
+				lavlog("clear check: only0 %d same-target %d next verts %u blend %u mask %x clear mask %x; next scissor %u,%u %ux%u clear scissor %u,%u %ux%u next fn %s",
+				    only0, nd->target == d->target, nd->count, nrp->blend[0].enable, nrp->blend[0].writemask, rp->blend[0].writemask,
+				    nd->scissor[0], nd->scissor[1], nd->scissor[2], nd->scissor[3], d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3],
+				    [STATE(nrp->ffn, struct fnstate)->name UTF8String]);
 			}
 			if (only0 && nd->target == d->target && nd->count == 6 && !nrp->blend[0].enable && nrp->blend[0].writemask == 0xf &&
 			    rp->blend[0].writemask == 0xf && nd->scissor[0] <= d->scissor[0] && nd->scissor[1] <= d->scissor[1] &&
