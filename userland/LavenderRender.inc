@@ -753,6 +753,10 @@ gpuSurfaceCopy(struct texstate * t, size_t ya, size_t yb, uint32_t maxRun)
 				n++;
 			}
 		}
+		if (ok && n > 1 && !(lav5_exp() & 128)) {
+			/* only the kernel's wired, contiguous scanout surfaces: client memory can be many runs and is not pinned (lavexp bit 128 lifts this) */
+			ok = NO;
+		}
 		if (ok) {
 			t->nseg = (uint32_t)n;
 		}
