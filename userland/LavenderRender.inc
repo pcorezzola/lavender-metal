@@ -2740,15 +2740,20 @@ runDraw(struct op * op)
 			if (tt == NULL || rp->blend[i].writemask == 0 || !pfIsDraw(tt->format)) {
 				continue;
 			}
-			for (uint32_t y = sy; y < sy + sh && y < tt->height; y++) {
-				uint32_t x1 = sx + sw < tt->width ? sx + sw : tt->width;
+			uint32_t cy1 = sy + sh < tt->height ? sy + sh : tt->height, cx1 = sx + sw < tt->width ? sx + sw : tt->width;
 
-				if (sx < x1) {
-					memset((uint8_t *)tt->b.cpu + (size_t)y * tt->pitch + (size_t)sx * 4, 0, (size_t)(x1 - sx) * 4);
-				}
-			}
-			if (sy < tt->height) {
-				texCpuDoneRows(tt, sy, sy + sh < tt->height ? sy + sh : tt->height);
+			if (sy < cy1 && sx < cx1) {
+				/* the zeroing and the cache flush of the rows go in 4 slices on the global queue: a full-screen clear took 4-8 ms on one core */
+				size_t cn = cy1 - sy, cslices = cn >= 64 ? 4 : 1;
+
+				dispatch_apply(cslices, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^(size_t k) {
+					uint32_t ya = sy + (uint32_t)(cn * k / cslices), yb = sy + (uint32_t)(cn * (k + 1) / cslices);
+
+					for (uint32_t y = ya; y < yb; y++) {
+						memset((uint8_t *)tt->b.cpu + (size_t)y * tt->pitch + (size_t)sx * 4, 0, (size_t)(cx1 - sx) * 4);
+					}
+					texCpuDoneRows(tt, ya, yb);
+				});
 			}
 		}
 		tc2 = clock_gettime_nsec_np(CLOCK_MONOTONIC);
