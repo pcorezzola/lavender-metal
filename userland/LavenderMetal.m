@@ -2335,7 +2335,7 @@ cbCommit(id self, __unused SEL _cmd)
 	[st->drawables removeAllObjects];
 	st->status = ok ? 4 : 5;                /* Completed or Error */
 	gCommitBusy = 0;
-	if (!ok || prof) {
+	if (!ok || prof || access("/var/tmp/lavtime", F_OK) == 0) {
 		lavlog("commit: %s, running %lu completed handlers", ok ? "completed" : "ERROR", (unsigned long)[st->handlers count]);
 		lavlog("draw phases (ms): specialise %llu, texture copy-in %llu, build stream %llu, submit+wait %llu in %llu submits, %llu kpixels",
 		    (unsigned long long)(gTSpec / 1000000u), (unsigned long long)(gTCopy / 1000000u), (unsigned long long)(gTBuild / 1000000u),
