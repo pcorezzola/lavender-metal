@@ -257,8 +257,8 @@ surfaceCopyRows(struct texstate * t, BOOL toSurface, size_t ya, size_t yb, BOOL 
 		}
 	}
 	{
-		/* sequential memcpy on one thread avoids waking 4 GCD workers and WC bus contention on id 1 */
-		size_t n = yb > ya ? yb - ya : 0, nsl = 1;
+		/* 4 threads for big copies (pkg90: sync 70-150 ms -> 30-60 ms); one thread made a full-surface sync take ~600 ms */
+		size_t n = yb > ya ? yb - ya : 0, nsl = n >= 64 ? 4 : 1;
 		uint8_t * cpu = (uint8_t *)t->b.cpu;
 		size_t pitch = t->pitch;
 

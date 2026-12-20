@@ -1,0 +1,63 @@
+name: plugin
+
+# Builds LavenderMetal.bundle (the Metal plug-in) on a macOS runner: Mesa 25.0.7 cross-built for arm64 iOS 16
+# (tools/mesa-ios/build-mac.sh, hakios patches) and the plug-in itself (userland/build-lavmetal.sh).
+# Replaces the physical Mac. The Mesa archives are cached: only the first run pays the ~30 min.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "userland/**"
+      - "tools/mesa-ios/**"
+      - ".github/workflows/plugin.yml"
+
+env:
+  HAKIOS_REPO: https://github.com/oosexgang/hakios-xnu-kernel
+  HAKIOS_SHA: 63fc2b4633bac3af8e57dadab9f5a8d4cb940438
+  B: /tmp/mi
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: hakios Mesa patches (+ the texture-array fix of this repository)
+        run: |
+          git clone --filter=blob:none --no-checkout "$HAKIOS_REPO" /tmp/hakios
+          git -C /tmp/hakios checkout -q "$HAKIOS_SHA"
+          cp -R /tmp/hakios/tools/mesa /tmp/mesa-patches
+          (cd /tmp/mesa-patches && patch -s -p1 < "$GITHUB_WORKSPACE/tools/mesa-ios/air-texture-array-slot.patch")
+
+      - name: Cache Mesa build
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/mi
+          key: mesa-ios-${{ env.HAKIOS_SHA }}-${{ hashFiles('tools/mesa-ios/**') }}
+
+      - name: Build Mesa archives
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          xcodebuild -version
+          bash tools/mesa-ios/build-mac.sh /tmp/mesa-patches
+
+      - name: Build the plug-in
+        run: |
+          cd userland
+          bash build-lavmetal.sh
+          ls -l out/LavenderMetal.bundle/LavenderMetal
+          # the bundle fails to load past ~7.9 MB (CLAUDE.md)
+          test "$(stat -f %z out/LavenderMetal.bundle/LavenderMetal)" -lt 8200000
+
+      - name: Package
+        run: |
+          cd userland/out
+          tar czf "$GITHUB_WORKSPACE/LavenderMetal.bundle.tgz" LavenderMetal.bundle
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LavenderMetal.bundle
+          path: LavenderMetal.bundle.tgz
