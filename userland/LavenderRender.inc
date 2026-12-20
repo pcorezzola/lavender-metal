@@ -2728,6 +2728,13 @@ runDraw(struct op * op)
 
 		/* The clear is dead work when the next op is an opaque all-channels quad over the same target that covers the cleared rectangle (the
 		 * background fill CoreAnimation draws right after): skip it. Only for a clear that writes target 0 alone. /var/tmp/lavnoskip turns it off. */
+		if (gTimeOn && gNextOp == NULL) {
+			static unsigned lastN;
+
+			if (lastN++ < 10) {
+				lavlog("clear check: the clear is the last op of the command buffer");
+			}
+		}
 		if (gTimeOn && gNextOp != NULL && gNextOp->kind != OP_DRAW) {
 			static unsigned nodrawN;
 
