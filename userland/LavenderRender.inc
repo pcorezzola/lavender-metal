@@ -2590,7 +2590,7 @@ runDraw(struct op * op)
 		return NO;
 	}
 	boff = gBytesUsed;
-	uint64_t tp0 = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+	uint64_t tp0 = clock_gettime_nsec_np(CLOCK_MONOTONIC), tEntry = tp0;
 	const struct rspec * sp = rpipeSpecialise(rp, d);
 	const struct lav5_stage * vsx = sp != NULL ? &sp->vs : &rp->vs, * fsx = sp != NULL ? &sp->fs : &rp->fs;
 
@@ -2942,7 +2942,8 @@ runDraw(struct op * op)
 			}
 		}
 		tb[o] = 0;
-		lavlog("draw list: tgt %p scissor %u,%u %ux%u viewport %.0f,%.0f %.0fx%.0f verts %u nrt %u blend %u mask %x%s",
+		lavlog("draw list: %llu us (submit %llu us, pend %zu words) tgt %p scissor %u,%u %ux%u viewport %.0f,%.0f %.0fx%.0f verts %u nrt %u blend %u mask %x%s",
+		    (unsigned long long)((clock_gettime_nsec_np(CLOCK_MONOTONIC) - tEntry) / 1000u), (unsigned long long)((clock_gettime_nsec_np(CLOCK_MONOTONIC) - tp0) / 1000u), gPendN,
 		    (void *)t, d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3], r->viewport[0], r->viewport[1], r->viewport[2], r->viewport[3],
 		    d->count, r->nrt, r->blend.enable, r->blend.writemask, tb);
 	}
