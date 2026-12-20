@@ -47,6 +47,7 @@ jobs:
       - name: Build the plug-in
         run: |
           cd userland
+          chmod +x build-lavmetal.sh hk/build-ios.sh
           bash build-lavmetal.sh
           ls -l out/LavenderMetal.bundle/LavenderMetal
           # the bundle fails to load past ~7.9 MB (CLAUDE.md)
