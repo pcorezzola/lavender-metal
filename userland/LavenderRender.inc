@@ -2811,7 +2811,8 @@ runDraw(struct op * op)
 		}
 		lavlog("draw detail: target %ux%u fmt %u pitch %u, blend %u mask %x, viewport %.0f,%.0f %.0fx%.0f, vs %u fs %u words, textures:%s",
 		    r->rt_width, r->rt_height, r->rt_format, r->rt_pitch, r->blend.enable, r->blend.writemask, r->viewport[0], r->viewport[1],
-		    r->viewport[2], r->viewport[3], 0u, 0u, tb);
+		    r->viewport[2], r->viewport[3], (r->blend.rgb_src << 16) | (r->blend.rgb_dst << 8) | r->blend.rgb_op,
+		    (r->blend.a_src << 16) | (r->blend.a_dst << 8) | r->blend.a_op, tb);   /* "vs"/"fs": blend src<<16|dst<<8|op, rgb then alpha */
 	}
 	if (gDrawTrace) {
 		lavlog("draw detail: fs ncolor %u regid %x %x half %u %u nrt %u rt1 gpu %llx", (unsigned)r->fs->ncolor, (unsigned)r->fs->color_regid[0],
