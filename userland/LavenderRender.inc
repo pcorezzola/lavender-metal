@@ -1254,6 +1254,13 @@ texReplace(id self, __unused SEL _cmd, LavRegion r, uint64_t level, const void *
 	for (uint64_t y = 0; y < r.size.height; y++) {
 		memcpy((uint8_t *)st->b.cpu + (r.origin.y + y) * st->pitch + r.origin.x * st->bpp, (const uint8_t *)src + y * pitch, r.size.width * st->bpp);
 	}
+	if (gDrawTrace && st->width == 256 && st->height == 1) {
+		unsigned nzw = 0;
+		for (unsigned q = 0; q < st->pitch / 4 && q < 512; q++) {
+			nzw += ((volatile uint32_t *)st->b.cpu)[q] != 0;
+		}
+		lavlog("replaceRegion 256x1 fmt %u at GPU %llx: %u words non-zero after", st->format, (unsigned long long)st->b.gpu, nzw);
+	}
 	texCpuDoneRows(st, r.origin.y, r.origin.y + r.size.height);
 }
 
@@ -2871,8 +2878,17 @@ runDraw(struct op * op)
 						}
 					}
 				}
-				lavlog("draw input: texture %d %ux%u fmt %u pitch %u: %u of 16 words non-zero, first %08x, mid %08x", i, ts->width, ts->height,
-				    ts->format, ts->pitch, nz, first, mid);
+				{
+					unsigned long long all = 0;
+					size_t span = (size_t)ts->pitch * ts->height;
+					if (span <= 8192 && ts->b.cpu != NULL) {
+						for (size_t q = 0; q + 4 <= span; q += 4) {
+							all += *(volatile uint32_t *)((uint8_t *)ts->b.cpu + q) != 0;
+						}
+					}
+					lavlog("draw input: texture %d %ux%u fmt %u pitch %u: %u of 16 words non-zero, first %08x, mid %08x, gpu %llx, all-words non-zero %llu", i, ts->width, ts->height,
+					    ts->format, ts->pitch, nz, first, mid, (unsigned long long)ts->b.gpu, all);
+				}
 			}
 		}
 	}
