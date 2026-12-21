@@ -1254,7 +1254,7 @@ texReplace(id self, __unused SEL _cmd, LavRegion r, uint64_t level, const void *
 	for (uint64_t y = 0; y < r.size.height; y++) {
 		memcpy((uint8_t *)st->b.cpu + (r.origin.y + y) * st->pitch + r.origin.x * st->bpp, (const uint8_t *)src + y * pitch, r.size.width * st->bpp);
 	}
-	if (gDrawTrace && st->width == 256 && st->height == 1) {
+	if (st->width == 256 && st->height == 1 && access("/var/tmp/lavtrace", F_OK) == 0) {
 		unsigned nzw = 0;
 		for (unsigned q = 0; q < st->pitch / 4 && q < 512; q++) {
 			nzw += ((volatile uint32_t *)st->b.cpu)[q] != 0;
