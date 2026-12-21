@@ -352,6 +352,9 @@ lav5_build_render(uint32_t * words, size_t cap, const struct lav5_render * r, co
 	struct lav5_render rmod;
 	struct lav5_stage fsmod;
 	const struct lav5_stage * vs = r->vs, * fs;
+	struct lav5_rt fbrt[8];   /* the colour attachments as the caller gave them: a framebuffer fetch reads these, whatever the remapping below does to rmod.rt */
+
+	memcpy(fbrt, r->rt, sizeof(fbrt));
 	if (r->nrt == 2 && r->blend.writemask == 0 && r->blend_x[1].writemask != 0) {
 		/* colour target 0 is masked and target 1 is the one written: draw to target 1 alone, as if it were target 0 */
 		rmod = *r;
@@ -856,7 +859,7 @@ lav5_build_render(uint32_t * words, size_t cap, const struct lav5_render * r, co
 
 				if (i < 32 && fs->fb_target[i] != 0 && fs->fb_target[i] <= 8) {
 					/* a framebuffer fetch: the colour attachment the shader reads, as a texture at this unit */
-					const struct lav5_rt * rt = &r->rt[fs->fb_target[i] - 1];
+					const struct lav5_rt * rt = &fbrt[fs->fb_target[i] - 1];
 
 					memset(&dummy, 0, sizeof(dummy));
 					dummy.gpu = rt->gpu;
