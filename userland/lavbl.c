@@ -2,6 +2,7 @@
  * (AppleARMBacklight::setProperties -> WLED over SPMI, boot-arg sweetbl=1) turns it into the PM660L WLED level 1..4095. */
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
+#include <dlfcn.h>
 #include <mach/mach.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,7 +20,14 @@ main(int argc, char ** argv)
 		return 1;
 	}
 	num = CFNumberCreate(NULL, kCFNumberLongType, &nits);
-	kr = IORegistryEntrySetCFProperty(service, CFSTR("brightness-nits"), num);
+	/* the iOS SDK hides the call; the symbol is in IOKit */
+	kern_return_t (*setprop)(io_registry_entry_t, CFStringRef, CFTypeRef) = dlsym(RTLD_DEFAULT, "IORegistryEntrySetCFProperty");
+
+	if (setprop == NULL) {
+		printf("no IORegistryEntrySetCFProperty\n");
+		return 1;
+	}
+	kr = setprop(service, CFSTR("brightness-nits"), num);
 	printf("brightness-nits %ld: kr %#x\n", nits, kr);
 	CFRelease(num);
 	return kr != 0;
