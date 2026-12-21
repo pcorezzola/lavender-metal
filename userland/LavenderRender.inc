@@ -2901,7 +2901,15 @@ runDraw(struct op * op)
 			    rp->stride[bi], tb);
 		}
 	}
-	uint32_t camBefore = 0;
+	uint32_t camBefore = 0, cornBefore = 0;
+	volatile uint32_t * cornPx = NULL;
+
+	if (gDrawTrace && t->width == 1080 && t->height == 2340) {
+		/* probe a pixel outside the rounded corner of the first widget, flushing its cache line first (textures can be cacheable) */
+		cornPx = (volatile uint32_t *)((uint8_t *)t->b.cpu + (size_t)201 * t->pitch + 106 * 4);
+		sys_dcache_flush((void *)cornPx, 64);
+		cornBefore = *cornPx;
+	}
 
 	if (gDrawTrace && t->width == 1080 && t->height == 2340) {
 		camBefore = *(volatile uint32_t *)((uint8_t *)t->b.cpu + (size_t)2115 * t->pitch + 867 * 4);
@@ -3013,6 +3021,16 @@ runDraw(struct op * op)
 			}
 			lavlog("draw result: target %d %ux%u scissor %u,%u %ux%u verts %u: %u of 16 samples non-zero, first %08x, mid %08x", i, tt->width, tt->height,
 			    d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3], d->count, nz, first, mid);
+		}
+	}
+	if (cornPx != NULL && ok) {
+		sys_dcache_flush((void *)cornPx, 64);
+		uint32_t cornAfter = *cornPx;
+
+		if (cornAfter != cornBefore) {
+			lavlog("draw: corner pixel (106,201) %08x -> %08x (%s, %u vertices, blend %u mask %x, scissor %u,%u %ux%u)", cornBefore, cornAfter,
+			    [STATE(rp->ffn, struct fnstate)->name UTF8String], d->count, r->blend.enable, r->blend.writemask, d->scissor[0], d->scissor[1],
+			    d->scissor[2], d->scissor[3]);
 		}
 	}
 	if (gDrawTrace && ok && t->width == 1080 && t->height == 2340) {
