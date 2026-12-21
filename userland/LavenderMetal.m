@@ -94,6 +94,11 @@ static void lavProbeBatch(void);
 #define LAV_BAND_ROWS   400u        /* rows of a draw per submit */
 #define SCRATCH_OFFSET  0x8000u
 
+#define KEEP_MAX 8
+static pthread_mutex_t gKeepLock = PTHREAD_MUTEX_INITIALIZER;
+static struct lbuf gKeep[KEEP_MAX];     /* cacheable big buffers kept for reuse: a 10 MB contiguous block below 4 GB is only available early */
+static int gKeepN;
+
 static BOOL
 lavBufNewDirectF(size_t len, struct lbuf * b, uint32_t flags)
 {
@@ -102,6 +107,18 @@ lavBufNewDirectF(size_t len, struct lbuf * b, uint32_t flags)
 	mach_vm_size_t msize = 0;
 	kern_return_t kr;
 
+	if (flags & 1) {
+		pthread_mutex_lock(&gKeepLock);
+		for (int i = 0; i < gKeepN; i++) {
+			if (gKeep[i].len >= len && gKeep[i].len < len + 65536) {
+				*b = gKeep[i];
+				gKeep[i] = gKeep[--gKeepN];
+				pthread_mutex_unlock(&gKeepLock);
+				return YES;
+			}
+		}
+		pthread_mutex_unlock(&gKeepLock);
+	}
 	memset(&bn, 0, sizeof(bn));
 	bn.size = len;
 	bn.pad = flags;
@@ -141,6 +158,16 @@ lavBufFreeDirect(struct lbuf * b)
 
 	if (b->handle == 0) {
 		return;
+	}
+	if (b->cached) {
+		pthread_mutex_lock(&gKeepLock);
+		if (gKeepN < KEEP_MAX) {
+			gKeep[gKeepN++] = *b;
+			pthread_mutex_unlock(&gKeepLock);
+			memset(b, 0, sizeof(*b));
+			return;
+		}
+		pthread_mutex_unlock(&gKeepLock);
 	}
 	IOConnectUnmapMemory64(gConn, b->handle, mach_task_self(), b->map);
 	IOConnectCallStructMethod(gConn, kLavBufFree, &bf, sizeof(bf), NULL, NULL);
@@ -297,6 +324,18 @@ lavOpen(void)
 			return;
 		}
 		lavlog("the GPU service is open; stream buffer at GPU %#llx", (unsigned long long)gStream.gpu);
+		if (lav5_exp() & 32) {
+			for (int i = 0; i < 4; i++) {
+				struct lbuf kb;
+
+				memset(&kb, 0, sizeof(kb));
+				if (!lavBufNewDirectF(10186752, &kb, 1)) {
+					break;
+				}
+				lavBufFreeDirect(&kb);
+			}
+			lavlog("kept %d cacheable 10 MB buffers", gKeepN);
+		}
 		lavProbeBatch();
 	});
 	return gConn != 0 && gStream.handle != 0;
