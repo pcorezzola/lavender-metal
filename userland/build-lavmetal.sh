@@ -29,5 +29,7 @@ codesign -s - -f out/lavqc_test
 $CC -fobjc-arc -framework Foundation -framework Metal -framework QuartzCore -framework CoreGraphics -framework IOKit -framework IOSurface -o out/lavca_test lavca_test.m
 $CC -framework IOKit -o out/lavmetal_switch lavmetal_switch.c
 codesign -s - -f out/lavmetal_switch
+$CC -framework IOKit -framework CoreFoundation -o out/lavbl lavbl.c
+codesign -s - -f out/lavbl
 codesign -s - -f out/lavca_test
 echo built

@@ -59,8 +59,11 @@ jobs:
         run: |
           cd userland/out
           tar czf "$GITHUB_WORKSPACE/LavenderMetal.bundle.tgz" LavenderMetal.bundle
+          cp lavbl "$GITHUB_WORKSPACE/lavbl"
 
       - uses: actions/upload-artifact@v4
         with:
           name: LavenderMetal.bundle
-          path: LavenderMetal.bundle.tgz
+          path: |
+            LavenderMetal.bundle.tgz
+            lavbl
