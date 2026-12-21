@@ -123,6 +123,10 @@ Measured on the phone; the numbers are what to expect, not what to hope for.
   `lavmetal=1` that does it at start is the first thing worth taking from the `aLpHa-Git-69` fork.)
 - Hardware limits: HS400 eMMC does not boot; CPU Gold is capped at 1113.6 MHz (voltage is not programmable).
 
+## Brightness helper
+
+`userland/lavbl.c` builds `lavbl N` (N = nits, 0..500): it sets `brightness-nits` on the kernel's `AppleARMBacklight` service, which writes the PM660L WLED. The real iOS brightness slider works with the kernel patches `0376`-`0380` (boot-arg `sweetbl=1`, see `docs/BRIGHTNESS.md` in lavender-ios16); `lavbl` is only for setting a level by hand. The CI artifact contains `lavbl` next to the bundle.
+
 ## Ideas worth taking from forks
 
 `aLpHa-Git-69/lavender-metal` (9 commits on top of `main`): the `lavmetal=1` boot-arg, deferred compile of the uber
